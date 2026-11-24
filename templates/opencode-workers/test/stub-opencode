@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stand-in for opencode in test_run_task.sh: records its argv, fakes a session.
+printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "${STUB_ARGS:?}"
+case "${1:-}" in
+  models) printf '%s\n' opencode/deepseek-v4.1-flash-free 'openrouter/~deepseek/deepseek-pro-latest' ;;
+  run)    sleep "${STUB_SLEEP:-0}"; echo '{"type":"step_start","sessionID":"ses_test"}'; exit "${STUB_EXIT:-0}" ;;
+esac

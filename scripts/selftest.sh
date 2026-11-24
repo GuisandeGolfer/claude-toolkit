@@ -47,6 +47,14 @@ else
   skip "wkwebview-probe.swift (no swiftc; install Xcode command line tools)"
 fi
 
+echo "opencode-task.sh (stub opencode, no model calls)"
+if command -v jq >/dev/null && command -v perl >/dev/null; then
+  out=$(bash templates/opencode-workers/test/test_opencode_task.sh 2>&1) &&
+    pass "opencode-task.sh: $(tail -1 <<<"$out")" || bad "opencode-task.sh tests: $(grep FAIL <<<"$out" | head -3)"
+else
+  echo "  skip opencode-task.sh tests (needs jq and perl)"
+fi
+
 echo "exec bits and instruction file"
 for f in scripts/*; do
   [ -f "$f" ] || continue

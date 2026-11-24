@@ -38,6 +38,14 @@ optional `Model:` line in it picks the model. Ids look like `P2-03`.
   edit, and a shell redirect (`cat x > Makefile`) can bypass edit denies. Deny web fetch
   (the injection channel), protect the runner/guardrail files, and check the diff in review.
   For real isolation, run the worker under an OS sandbox.
+- **`external_directory: deny` does not cover shell arguments.** An allowlisted `cat` read a file
+  outside the worktree; `git log --output=/abs/path` wrote one (a worker could plant an
+  `fsmonitor` hook in the shared `.git/config` that runs on the *lead's* next `git status`);
+  `make <target> 'VAR=$(shell …)'` ran arbitrary shell. The config now denies any argument
+  containing ` /`, `~`, `..`, `$` or `--output`, and allows `make` targets only as exact strings.
+  All of these are cases in `check_guardrails.sh`.
+- Stub tests must die the way the real binary does: a stub that pipes its output through
+  `sed` never SIGPIPEs itself, which hid a `pipefail` false failure (`opencode models | grep -q`).
 - Free `opencode/deepseek-v4.1-flash-free` handled a copy task (App Store listing, exact
   character limits) in 2 rounds, ~3 min, $0. Give workers a gitignored `.scratch/`; they
   want somewhere to put temp files and opencode's own temp dir is outside the worktree.

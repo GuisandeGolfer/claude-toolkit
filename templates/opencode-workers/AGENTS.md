@@ -9,6 +9,7 @@ changing anything.
 2. Stay inside the Brief's **Touch** list. Do not add dependencies.
    Scratch files go in `.scratch/` in your worktree (add it to `.gitignore`).
    Writes outside your worktree are denied.
+   Use paths relative to your worktree: shell arguments with `/…`, `~`, `..` or `$` are denied.
 3. Run the project's tests (<test command>). They must pass.
 4. Fill `## Result` (what changed, what you skipped, what to check), set `status: review`,
    and commit everything on your branch.

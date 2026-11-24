@@ -15,7 +15,7 @@ check() { # name, condition-description, command...
 
 fixture() { # fresh repo + worktree root; exports T, REPO, WT_ROOT, STUB_ARGS
   T=$(mktemp -d); REPO=$T/repo; export WT_ROOT=$T/wt STUB_ARGS=$T/args BASE=master
-  unset STUB_EXIT STUB_SLEEP TASK_TIMEOUT MODEL
+  unset STUB_EXIT STUB_SLEEP STUB_NOSESSION STUB_EVENTS STUB_MODELS_PAD TASK_TIMEOUT MODEL
   mkdir -p "$REPO/docs/tasks" && cd "$REPO"
   git init -q -b master
   printf '# P9-01 · Hello "task" · déjà\n\n- status: claimed\n\n## Brief\n- Goal: say hi\n' > docs/tasks/P9-01.md
@@ -77,6 +77,28 @@ rt merge P9-01; c=$(code)
 check merge_lands_on_milestone "exit 0, merge commit on m/9, worktree gone, master unchanged" bash -c '
   [ "$1" = 0 ] && [[ $(git -C "$2/m9" log -1 --format=%s) == "Merge branch '"'"'task/P9-01"* ]] &&
   [ ! -d "$2/P9-01" ] && [ "$(git rev-parse master)" = "$3" ] && [ -f "$2/P9-01.log" ]' _ "$c" "$WT_ROOT" "$master_before"
+
+fixture; rt milestone 9 hello; STUB_NOSESSION=1 rt start P9-01; c1=$(code); rt start P9-01; c2=$(code)
+check retry_after_early_failure "failed start with no session can be started again" bash -c '
+  [ "$1/$2" = "1/0" ] && [ "$(cat "$3/P9-01.session")" = ses_test ]' _ "$c1" "$c2" "$WT_ROOT"
+
+fixture; rt milestone 9 hello; rt start P9-01
+echo hi > "$WT_ROOT/P9-01/hello.txt"
+git -C "$WT_ROOT/P9-01" add hello.txt && git -C "$WT_ROOT/P9-01" -c user.name=t -c user.email=t@t commit -qm hi
+rt milestone 10 other; rt merge P9-01; c=$(code)
+check merge_uses_task_milestone "lands on m/9-hello even when m10 is current" bash -c '
+  [ "$1" = 0 ] && git -C "$2/m9" log -1 --format=%s | grep -q "task/P9-01" &&
+  ! git -C "$2/m10" log --format=%s | grep -q "task/P9-01"' _ "$c" "$WT_ROOT"
+rt fix P9-01 "again"; c1=$(code); said 'already merged'; s1=$?
+rt start P9-01; c2=$(code); said 'already merged'; s2=$?
+check merged_task_is_final "fix and start refuse a merged task" test "$c1/$s1/$c2/$s2" = "2/0/2/0"
+
+fixture; rt milestone 9 hello; STUB_MODELS_PAD=20000 rt start P9-01
+check long_model_list "a long 'opencode models' list still finds the model" test "$(code)" = 0
+
+fixture; rt milestone 9 hello; STUB_EVENTS=30000 rt start P9-01
+check long_worker_log "a long worker log still exits 0 with the session saved" bash -c '
+  [ "$1" = 0 ] && [ "$(cat "$2/P9-01.session")" = ses_test ]' _ "$(code)" "$WT_ROOT"
 
 echo; echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -27,11 +27,24 @@ need_id() {
   [[ ${1:-} =~ ^P[0-9]+-[0-9]{2}$ ]] || die "bad task id '${1:-}' (want e.g. P2-03)"
 }
 
-# Sets M (e.g. m2), MWT (its worktree) and MBRANCH.
+# use_milestone m2: sets M, MWT (its worktree) and MBRANCH.
+use_milestone() {
+  M=$1; MWT=$WT_ROOT/$M
+  [ -d "$MWT" ] || die "milestone worktree $MWT is missing"
+  MBRANCH=$(git -C "$MWT" branch --show-current)
+}
+
+# New tasks go on the current milestone.
 need_milestone() {
   [ -f "$WT_ROOT/current" ] || die "no milestone yet: run 'opencode-task.sh milestone <n> <slug>' first"
-  M=$(cat "$WT_ROOT/current"); MWT=$WT_ROOT/$M
-  MBRANCH=$(git -C "$MWT" branch --show-current)
+  use_milestone "$(cat "$WT_ROOT/current")"
+}
+
+# An existing task stays on the milestone it was cut from, whatever is current now.
+task_milestone() {
+  [ -f "$WT_ROOT/$1.milestone" ] || die "$1 was never started"
+  [ -f "$WT_ROOT/$1.merged" ] && die "$1 already merged into $(cat "$WT_ROOT/$1.merged")"
+  use_milestone "$(cat "$WT_ROOT/$1.milestone")"
 }
 
 # "# P9-01 · Hello "task" · déjà" -> "hello-task-deja"
@@ -67,7 +80,7 @@ run_worker() {
   [ "$code" = 142 ] && code=124   # SIGALRM from the watchdog
   echo "$code" > "$WT_ROOT/$id.exit"
   if [ ! -s "$WT_ROOT/$id.session" ]; then
-    jq -rR 'fromjson? | .sessionID // empty' "$log" | head -1 > "$WT_ROOT/$id.session"
+    jq -rRn 'first(inputs | fromjson? | objects | .sessionID // empty)' "$log" > "$WT_ROOT/$id.session"
   fi
   if [ "$code" = 124 ]; then echo "run-task: $id timed out after ${TASK_TIMEOUT}s" >&2
   elif [ "$code" != 0 ]; then echo "run-task: worker for $id exited $code (log: $log)" >&2
@@ -90,31 +103,40 @@ cmd_milestone() {
 cmd_start() {
   local id=${1:-} model=""; need_id "$id"; shift
   [ "${1:-}" = --model ] && model=${2:-}
+  [ -f "$WT_ROOT/$id.merged" ] && die "$id already merged into $(cat "$WT_ROOT/$id.merged")"
   need_milestone
-  [ -e "$WT_ROOT/$id" ] && die "$id already started; use fix"
+  if [ -e "$WT_ROOT/$id" ]; then
+    [ -s "$WT_ROOT/$id.session" ] && die "$id already started; use fix"
+    # A start that died before opencode gave a session id (auth, bun install): start over.
+    echo "run-task: $id never got a session; recreating its worktree" >&2
+    git -C "$REPO" worktree remove --force "$WT_ROOT/$id"
+    git -C "$REPO" branch -q -D "$(cat "$WT_ROOT/$id.branch")" 2>/dev/null || true
+  fi
   [ -z "$(git -C "$MWT" status --porcelain)" ] ||
     die "$MWT has uncommitted changes; commit the brief on $MBRANCH first"
   local file=$MWT/$TASK_DIR/$id.md
   [ -f "$file" ] || die "no $TASK_DIR/$id.md on $MBRANCH"
   grep -q '^## Brief' "$file" || die "no ## Brief in $TASK_DIR/$id.md"
   model=${model:-$(brief_model "$file")}; model=${model:-${MODEL:-$DEFAULT_MODEL}}
-  "$OPENCODE_BIN" models | grep -qxF -- "$model" || die "unknown model '$model' (see: opencode models)"
+  grep -qxF -- "$model" <<<"$("$OPENCODE_BIN" models)" || die "unknown model '$model' (see: opencode models)"
 
   local branch="task/$id-$(slug_of "$file")"
+  echo "$model" > "$WT_ROOT/$id.model"; echo "$branch" > "$WT_ROOT/$id.branch"
+  echo "$M" > "$WT_ROOT/$id.milestone"
+  : > "$WT_ROOT/$id.log"; : > "$WT_ROOT/$id.session"
   git -C "$REPO" worktree add -q -b "$branch" "$WT_ROOT/$id" "$MBRANCH"
   if [ -f "$WT_ROOT/$id/package.json" ]; then
     (cd "$WT_ROOT/$id" && bun install --frozen-lockfile --silent)
   fi
-  echo "$model" > "$WT_ROOT/$id.model"; echo "$branch" > "$WT_ROOT/$id.branch"
-  : > "$WT_ROOT/$id.log"; : > "$WT_ROOT/$id.session"
   run_worker "$id" "$(worker_prompt "$id")"
 }
 
 cmd_fix() {
   local id=${1:-} notes=${2:-}; need_id "$id"
   [ -n "$notes" ] || die "usage: fix <id> \"<review notes>\""
-  need_milestone
-  [ -s "$WT_ROOT/$id.session" ] || die "no session recorded for $id; run start first"
+  task_milestone "$id"
+  [ -d "$WT_ROOT/$id" ] || die "no worktree for $id"
+  [ -s "$WT_ROOT/$id.session" ] || die "no session recorded for $id; run start again"
   run_worker "$id" "Review notes from the lead on $id:
 $notes
 Apply them, run make test, update the Result section, and commit." \
@@ -129,14 +151,16 @@ cmd_status() {
   local json; json=$(jq -n --arg id "$id" --arg branch "$(cat "$WT_ROOT/$id.branch")" \
     --arg worktree "$wt" --arg session "$(cat "$WT_ROOT/$id.session" 2>/dev/null)" \
     --argjson exit "$exit" --arg log "$WT_ROOT/$id.log" \
-    '{id: $id, branch: $branch, worktree: $worktree, session: $session, exit: $exit, log: $log}')
+    --arg milestone "$(cat "$WT_ROOT/$id.milestone" 2>/dev/null)" \
+    --arg merged "$(cat "$WT_ROOT/$id.merged" 2>/dev/null)" \
+    '{id: $id, branch: $branch, milestone: $milestone, worktree: $worktree, session: $session, exit: $exit, merged: $merged, log: $log}')
   if [ "${2:-}" = --json ]; then echo "$json"
   else jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<<"$json"
   fi
 }
 
 cmd_merge() {
-  local id=${1:-}; need_id "$id"; need_milestone
+  local id=${1:-}; need_id "$id"; task_milestone "$id"
   local wt=$WT_ROOT/$id branch
   [ -d "$wt" ] || die "no worktree for $id"
   branch=$(cat "$WT_ROOT/$id.branch")
@@ -147,6 +171,7 @@ cmd_merge() {
   git -C "$MWT" merge -q --no-ff --no-edit "$branch"
   git -C "$REPO" worktree remove "$wt"
   git -C "$MWT" branch -q -d "$branch"
+  echo "$MBRANCH" > "$WT_ROOT/$id.merged"
   echo "$id merged into $MBRANCH (log kept at $WT_ROOT/$id.log)"
 }
 

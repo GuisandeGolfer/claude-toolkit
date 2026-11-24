@@ -25,7 +25,12 @@
       "jq *": "allow",
       "mkdir *": "allow",
       "pwd": "allow",
-      "git branch --show-current": "allow"
+      "git branch --show-current": "allow",
+      "* /*": "deny",
+      "*~*": "deny",
+      "*..*": "deny",
+      "*$*": "deny",
+      "*--output*": "deny"
     },
     "edit": {
       "*": "allow",

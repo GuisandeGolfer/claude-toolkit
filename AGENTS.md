@@ -22,6 +22,7 @@ check the exit code rather than parsing prose.
 | `wkwebview-probe.swift` | Before building a Tauri/WKWebView wrapper: does the app even run in WebKit? | `swift wkwebview-probe.swift https://site/ 40` or `./scripts/wkwebview-probe.swift https://site/ 40` |
 | `dir-compare.sh` | Comparing two folders, local or remote over SSH/Tailscale: identical, same files in a different layout, or real differences | `dir-compare.sh ~/Desktop/x me@other-machine:/home/me/workspace/x` |
 | `away` | Keeping a **host** Mac awake with the lid closed (Remote Control sessions). Uses `pmset disablesleep`, optional auto-off. Shell functions `away-on [8h]`, `away-off`, `away-status` are in `~/.zshrc`. Host-only: not usable from another machine. | `away on 8h` · `away status` · `away off` |
+| `skill-trigger-test.py` | Checking that a Claude Code skill loads, stays quiet or asks first when it should. Reads `evals.json` in the skill folder. Runs headless `claude` with only the Skill tool; uses the subscription | `skill-trigger-test.py ~/.claude/skills/gpu-compute --repeat 3` · add `--json` |
 
 ## Templates (`templates/`)
 **`electron-offline-mirror/`** turns any website into an offline desktop app. Electron loads the real

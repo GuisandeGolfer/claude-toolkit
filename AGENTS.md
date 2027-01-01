@@ -21,6 +21,10 @@ check the exit code rather than parsing prose.
 | `mirror-audit.py` | Checking an offline mirror: totals by host/status, misses, URL grep, coverage against a manifest | `mirror-audit.py "~/Library/Application Support/bo1z-mac/mirror" --grep wasm` · add `--json` for counts/coverage |
 | `wkwebview-probe.swift` | Before building a Tauri/WKWebView wrapper: does the app even run in WebKit? | `swift wkwebview-probe.swift https://site/ 40` or `./scripts/wkwebview-probe.swift https://site/ 40` |
 | `dir-compare.sh` | Comparing two folders, local or remote over SSH/Tailscale: identical, same files in a different layout, or real differences | `dir-compare.sh ~/Desktop/x me@other-machine:/home/me/workspace/x` |
+| `git-sync-all.sh` | Seeing which repos under a folder are behind, ahead, diverged or dirty after a fetch. **Writes only with `--ff`**: fast-forwards clean, strictly-behind repos. Never merges, stashes or pushes. Exit 1 = something diverged, still behind, or failed to fetch. | `git-sync-all.sh` · `git-sync-all.sh --ff ~/Desktop` |
+| `opencode-task.sh` | A Claude Code lead handing tasks to headless opencode workers (DeepSeek etc.): per-task git worktree, `--auto` run with a timeout, fix rounds in the same session, merge into a milestone branch. Pair with `templates/opencode-workers/` (default-deny `opencode.json`, live `check_guardrails.sh`). `status` has `--json`. | `opencode-task.sh milestone 2 feels-native` · `opencode-task.sh start P2-02` · `opencode-task.sh fix P2-02 "notes"` · `opencode-task.sh status P2-02 --json` · `opencode-task.sh merge P2-02` |
+| `rc-paywall.py` | Editing a RevenueCat paywall (copy, images, packages) from code instead of the dashboard editor: back up, print the component tree and copy, upload images, patch the draft, publish. Needs a **v2** secret key (`pass` entry `api/revenuecat-v2` or `$RC_API_KEY`). Lessons on validation (10-char `text_lid`, `expand=components`) are in its header. `upload --json`. | `rc-paywall.py get PW --out backup.json` · `rc-paywall.py tree PW` · `rc-paywall.py upload hero.webp` · `rc-paywall.py patch PW body.json` · `rc-paywall.py publish PW` |
+| `3mf-to-stl.py` | Pulling reference parts out of a .3mf (Bambu/Orca projects) to measure or `import()` in OpenSCAD: writes each mesh object as binary STL in local coords and prints its bounding box. `--json`. | `3mf-to-stl.py part.3mf --out /tmp/parts` |
 | `away` | Keeping a **host** Mac awake with the lid closed (Remote Control sessions). Uses `pmset disablesleep`, optional auto-off. Shell functions `away-on [8h]`, `away-off`, `away-status` are in `~/.zshrc`. Host-only: not usable from another machine. | `away on 8h` · `away status` · `away off` |
 | `skill-trigger-test.py` | Checking that a Claude Code skill loads, stays quiet or asks first when it should. Reads `evals.json` in the skill folder. Runs headless `claude` with only the Skill tool; uses the subscription | `skill-trigger-test.py ~/.claude/skills/gpu-compute --repeat 3` · add `--json` |
 
@@ -34,6 +38,10 @@ build, `--perf` for FPS/memory logging, and `--remote-debugging-port=9333` to pa
 
 Why this design: keeping the real origin means COOP/COEP headers, OPFS, workers, pthreads and
 origin-relative paths all work unchanged, and you never have to reverse-engineer the download protocol.
+
+**`opencode-workers/`** is the guardrail kit for `opencode-task.sh`: a default-deny `opencode.json`, a worker
+`AGENTS.md`, `check_guardrails.sh` (live proof that push/`pass` are denied six ways), and the runner's stub tests.
+Read its README before giving any model `--auto`: a prefix denylist is bypassable.
 
 ## Playbook: offline-wrap a web app/game
 1. `site-recon.py <url> --save /tmp/site`: find the engine files, workers, manifest, required features,
@@ -100,6 +108,11 @@ a major version of the thing it names.
   `scripts/away`. Diagnose with
   `/usr/bin/log show --predicate 'process == "kernel" AND eventMessage CONTAINS "clamshell"'` — `log` alone
   is a zsh builtin, so use `/usr/bin/log`. `(2026-10)`
+
+## Reference docs
+- `Apple_Developer_Program_License_Agreement_7MJ4WNXK5F.pdf` (132 pp, 2026-10-22): Apple's developer
+  terms. Section/attachment → page map and search recipe in the `apple-developer-agreement` skill
+  (`~/.claude/skills/apple-developer-agreement/SKILL.md`). Search with `pdftotext -layout <pdf> - | grep -n`.
 
 ## Security note
 `cdp.mjs eval` runs arbitrary JS in a live browser — against an authenticated profile it is a token/cookie

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Stand-in for opencode in test_run_task.sh: records its argv, fakes a session.
+#   STUB_EXIT, STUB_SLEEP   worker exit code / delay
+#   STUB_NOSESSION=1        die before printing a session id (e.g. expired auth)
+#   STUB_EVENTS=N           print N extra JSON events (a long worker log)
+#   STUB_MODELS_PAD=N       print N extra lines after the model list
+printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "${STUB_ARGS:?}"
+case "${1:-}" in
+  models)
+    printf '%s\n' opencode/deepseek-v4.1-flash-free 'openrouter/~deepseek/deepseek-pro-latest'
+    # Written by this process, so a reader that stops early SIGPIPEs us, like real opencode.
+    for ((i = 0; i < ${STUB_MODELS_PAD:-0}; i++)); do echo "other/model-$i"; done
+    exit 0 ;;
+  run)
+    sleep "${STUB_SLEEP:-0}"
+    [ -n "${STUB_NOSESSION:-}" ] && { echo "Error: not authenticated" >&2; exit "${STUB_EXIT:-1}"; }
+    echo '{"type":"step_start","sessionID":"ses_test"}'
+    [ -n "${STUB_EVENTS:-}" ] && seq "$STUB_EVENTS" | sed 's|.*|{"type":"text","sessionID":"ses_test","n":&}|'
+    exit "${STUB_EXIT:-0}" ;;
+esac
